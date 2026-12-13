@@ -96,3 +96,5 @@ Apache-2.0.
 Hazırlayan: **Bar Evreni** · insanlara yardım için geliştirilen Türkçe yapay zekâ · [@bar.evreni](https://www.instagram.com/bar.evreni/)
 
 Diğer araçlar: [Türkçe Okunuş Sözlüğü](https://github.com/bar-ailesi/turkce-okunus-sozlugu) · [Odug: çocuklar için bilim](https://bar-ailesi.github.io/odug/) · [Türkçe Gizli Komut Dedektörü](https://huggingface.co/spaces/barevreni/turkce-gizli-komut-dedektoru)
+
+Bar Ailesi'nin bütün araçları: **[bar-ailesi.github.io](https://bar-ailesi.github.io/)**
