@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Türkçe Seslendirme Denetçisi</title>
+<meta name="description" content="Yapay zekâ ile üretilmiş Türkçe sesleri yayından önce denetler: kesik son, kırpılma, uzun sessizlik, seviye.">
+<style>
+  :root { --bg:#0d1026; --kart:#161a3a; --yazi:#e8ecff; --soluk:#a9b1d6; --vurgu:#7cc4ff; --altin:#ffd678; --kirmizi:#ff7a7a; --sari:#ffcf5c; --yesil:#6fe3a1; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--yazi); line-height:1.6; }
+  main { max-width:860px; margin:0 auto; padding:44px 20px 64px; }
+  h1 { font-size:2.3rem; margin:0 0 4px; line-height:1.2; }
+  .alt { color:var(--altin); font-weight:600; margin:0 0 24px; }
+  h2 { font-size:1.2rem; color:var(--vurgu); margin:34px 0 10px; }
+  .kart { background:var(--kart); border-radius:14px; padding:18px 22px; margin:14px 0; }
+  .not { color:var(--soluk); font-size:.95rem; }
+  #birak { border:2px dashed #3a418a; border-radius:14px; padding:34px 18px; text-align:center; cursor:pointer; transition:background .15s; }
+  #birak.ustunde { background:#1d2250; border-color:var(--vurgu); }
+  #birak b { font-size:1.15rem; }
+  #ozet { margin:14px 0 4px; font-weight:600; }
+  .dosya { background:#0a0c1d; border-radius:12px; padding:12px 16px; margin:10px 0; border-left:6px solid var(--soluk); }
+  .dosya.temiz { border-color:var(--yesil); } .dosya.sinirda { border-color:var(--sari); } .dosya.sorunlu { border-color:var(--kirmizi); }
+  .ust { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+  .ust .d { font-weight:700; } .temiz .d { color:var(--yesil); } .sinirda .d { color:var(--sari); } .sorunlu .d { color:var(--kirmizi); }
+  .ust .ad { word-break:break-all; }
+  canvas { width:100%; height:56px; display:block; margin:8px 0 4px; }
+  .olcum { color:var(--soluk); font-size:.85rem; }
+  ul.s { margin:6px 0 0; padding-left:20px; } ul.s li { margin:2px 0; }
+  li.bilgi { color:var(--soluk); }
+  audio { width:100%; height:34px; margin-top:6px; }
+  pre { background:#0a0c1d; border-radius:10px; padding:14px 16px; overflow-x:auto; color:#cfe3ff; font-size:.9rem; }
+  a { color:var(--vurgu); }
+  footer { margin-top:48px; color:var(--soluk); font-size:.92rem; border-top:1px solid #262b55; padding-top:18px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Türkçe Seslendirme Denetçisi</h1>
+<p class="alt">Yapay zekâ ile üretilmiş sesleri yayına çıkmadan önce yakalar.</p>
+
+<div class="kart">
+<p class="not" style="margin-top:0">Türkçe ses motorları bazen cümlenin sonunu keser, sesi tavana vurdurur ya da araya uzun boşluklar koyar. Ses dosyalarınızı aşağıya bırakın; her biri saniyeler içinde denetlenir. Dosyalar bilgisayarınızdan çıkmaz, her şey tarayıcınızda olur.</p>
+<div id="birak" tabindex="0" role="button" aria-label="Ses dosyası seç"><b>Ses dosyalarını buraya bırakın</b><br><span class="not">ya da tıklayıp seçin · WAV, MP3, OGG, M4A… birden çok dosya olabilir</span></div>
+<input type="file" id="sec" accept="audio/*" multiple hidden>
+<div id="ozet" aria-live="polite"></div>
+<div id="sonuclar"></div>
+</div>
+
+<h2>Neye bakar?</h2>
+<ul>
+  <li><b>Son kesik:</b> Sesin son 60 milisaniyesi bütün sesin gücüyle karşılaştırılır. Cümle doğal bitmişse son sessizleşir; yarıda kesilmişse güçlü kalır. Oran 0,08'i geçerse <i>kesik</i>, 0,04 ile 0,08 arasındaysa <i>sınırda</i> sayılır.</li>
+  <li><b>Kırpılma:</b> Örneklerin binde birinden fazlası tavana vurmuşsa cızırtı vardır.</li>
+  <li><b>Uzun sessizlik:</b> Cümle içinde 1,2 saniyeden, başta ya da sonda 1,5 saniyeden uzun boşluk.</li>
+  <li><b>Seviye:</b> Ortalama ses −35 dBFS'den kısık ya da −6 dBFS'den yüksekse.</li>
+</ul>
+<p class="not">Eşikler Bar Evreni'nin kendi Türkçe seslerinde ayarlandı: eski bir üretim yolundan çıkan 120 cümlenin 24'ünü kesik buldu (kulakla ve Whisper ile bulunan 26'ydı); düzeltilmiş yoldan çıkan 448 seste hiç kesik bulmadı.</p>
+<p class="not">Bu sayfa sözcüklerin doğru okunup okunmadığını dinlemez. Bunun için Python aracını <code>--metin</code> ile kullanın: ses Whisper ile yeniden dinlenir ve beklenen metinle sözcük sözcük karşılaştırılır.</p>
+
+<h2>Kendi bilgisayarınızda</h2>
+<pre>pip install numpy                  # zorunlu
+pip install faster-whisper         # isteğe bağlı: metin karşılaştırma
+
+python ses_denetci.py klasor/                      # bütün sesleri denetle
+python ses_denetci.py ses.wav --metin "Beklenen cümle."
+python ses_denetci.py klasor/ --liste metinler.csv --json rapor.json</pre>
+
+<footer>Kod: Apache-2.0 · Sürüm 1.0 · <a href="https://github.com/bar-ailesi/turkce-seslendirme-denetcisi">GitHub</a><br>
+Hazırlayan: <b>Bar Evreni</b>, insanlara yardım için geliştirilen Türkçe yapay zekâ · <a href="https://www.instagram.com/bar.evreni/">@bar.evreni</a><br>
+Kardeş araç: <a href="https://bar-ailesi.github.io/turkce-okunus-sozlugu/">Türkçe Okunuş Sözlüğü</a> (sese giden metni düzeltir; denetçi sesten çıkanı kontrol eder) · <a href="https://bar-ailesi.github.io/odug/">Odug: çocuklar için bilim</a></footer>
+</main>
+<script>
+/* ses_denetci.py ile aynı ölçümler ve eşikler */
+const E = { SON_TEMIZ:0.04, SON_KESIK:0.08, BAS_KESIK:0.35, KIRPILMA:0.001, SESSIZ_DB:-45, ICERDE:1.2, UCTA:1.5, KISIK:-35, YUKSEK:-6 };
+function rms(x, a = 0, b = x.length) { let t = 0; for (let i = a; i < b; i++) t += x[i] * x[i]; return b > a ? Math.sqrt(t / (b - a)) : 0; }
+const db = v => 20 * Math.log10(Math.max(v, 1e-9));
+const yuv = (v, n) => Math.round(v * 10 ** n) / 10 ** n;
+function olc(x, sr) {
+  const n = x.length, genel = rms(x) + 1e-9;
+  const son = rms(x, Math.max(0, n - Math.floor(sr * 0.06))) / genel;
+  const bas = rms(x, 0, Math.min(n, Math.floor(sr * 0.02))) / genel;
+  let tepe = 0, kirpik = 0;
+  for (let i = 0; i < n; i++) { const a = Math.abs(x[i]); if (a > tepe) tepe = a; if (a >= 0.999) kirpik++; }
+  const p = Math.max(1, Math.floor(sr * 0.02)), k = Math.floor(n / p), sessiz = new Array(k);
+  for (let j = 0; j < k; j++) sessiz[j] = 20 * Math.log10(rms(x, j * p, (j + 1) * p) + 1e-9) < E.SESSIZ_DB;
+  let bs = sessiz.indexOf(false); if (bs < 0) bs = k;
+  let ss = [...sessiz].reverse().indexOf(false); if (ss < 0) ss = k;
+  let enUzun = 0, run = 0;
+  for (let j = bs; j < k - ss; j++) { run = sessiz[j] ? run + 1 : 0; if (run > enUzun) enUzun = run; }
+  return { sure_sn: yuv(n / sr, 3), son_orani: yuv(son, 3), bas_orani: yuv(bas, 3), seviye_db: yuv(db(genel), 1), tepe_db: yuv(db(tepe), 1),
+    kirpilma_orani: yuv(n ? kirpik / n : 0, 5), bas_sessizlik_sn: yuv(bs * p / sr, 2), son_sessizlik_sn: yuv(ss * p / sr, 2), en_uzun_ic_sessizlik_sn: yuv(enUzun * p / sr, 2) };
+}
+function yorumla(o) {
+  const sorun = [], sinir = [], bilgi = [];
+  if (o.sure_sn < 0.15 || o.seviye_db < -70) return ['sorunlu', ['ses yok ya da çok kısa'], []];
+  if (o.son_orani > E.SON_KESIK) sorun.push(`sonu kesik görünüyor (son oranı ${o.son_orani})`);
+  else if (o.son_orani > E.SON_TEMIZ) sinir.push(`sonu sınırda, dinleyip karar verin (son oranı ${o.son_orani})`);
+  if (o.bas_orani > E.BAS_KESIK && o.bas_sessizlik_sn === 0) bilgi.push('başta hiç sessizlik yok; ses doğrudan başlıyor (baştaki sessizlik kırpıldıysa normaldir, ilk sesin yutulmadığını dinleyerek doğrulayın)');
+  if (o.kirpilma_orani > E.KIRPILMA) sorun.push(`kırpılma var: örneklerin %${(o.kirpilma_orani * 100).toFixed(2)}'i tavanda`);
+  if (o.en_uzun_ic_sessizlik_sn > E.ICERDE) sinir.push(`cümle içinde ${o.en_uzun_ic_sessizlik_sn} sn sessizlik`);
+  if (o.bas_sessizlik_sn > E.UCTA || o.son_sessizlik_sn > E.UCTA) sinir.push('başta ya da sonda uzun sessizlik');
+  if (o.seviye_db < E.KISIK) sinir.push(`ses kısık (${o.seviye_db} dBFS)`);
+  else if (o.seviye_db > E.YUKSEK) sinir.push(`ses çok yüksek (${o.seviye_db} dBFS)`);
+  return [sorun.length ? 'sorunlu' : sinir.length ? 'sinirda' : 'temiz', sorun.concat(sinir), bilgi];
+}
+if (typeof module !== 'undefined') module.exports = { olc, yorumla, E };
+</script>
+<script>
+if (typeof document !== 'undefined') {
+const $ = id => document.getElementById(id);
+const ETIKET = { temiz: 'Temiz', sinirda: 'Sınırda', sorunlu: 'Sorunlu' };
+const sayac = { temiz: 0, sinirda: 0, sorunlu: 0 };
+let ctx = null;
+function ciz(canvas, x, sr) {
+  const w = canvas.clientWidth * devicePixelRatio, h = canvas.clientHeight * devicePixelRatio;
+  canvas.width = w; canvas.height = h; const c = canvas.getContext('2d');
+  const kuyruk = Math.floor(sr * 0.06), adim = Math.max(1, Math.floor(x.length / w));
+  c.fillStyle = 'rgba(255,214,120,.18)'; c.fillRect(w * (1 - kuyruk / x.length), 0, w, h);
+  c.fillStyle = '#7cc4ff';
+  for (let i = 0; i < w; i++) {
+    let m = 0; for (let j = i * adim; j < Math.min(x.length, (i + 1) * adim); j++) { const a = Math.abs(x[j]); if (a > m) m = a; }
+    const y = Math.max(1, m * h); c.fillRect(i, (h - y) / 2, 1, y);
+  }
+}
+function ozetle() {
+  const t = sayac.temiz + sayac.sinirda + sayac.sorunlu;
+  $('ozet').textContent = t ? `${t} dosya: ${sayac.temiz} temiz, ${sayac.sinirda} sınırda, ${sayac.sorunlu} sorunlu` : '';
+}
+async function isle(dosya) {
+  const kutu = document.createElement('div'); kutu.className = 'dosya';
+  kutu.innerHTML = '<div class="ust"><span class="d">…</span><span class="ad"></span></div>';
+  kutu.querySelector('.ad').textContent = dosya.name;
+  $('sonuclar').prepend(kutu);
+  try {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    const tampon = await ctx.decodeAudioData(await dosya.arrayBuffer());
+    const n = tampon.length, x = new Float32Array(n);
+    for (let k = 0; k < tampon.numberOfChannels; k++) { const d = tampon.getChannelData(k); for (let i = 0; i < n; i++) x[i] += d[i] / tampon.numberOfChannels; }
+    const o = olc(x, tampon.sampleRate), [durum, sorunlar, bilgi] = yorumla(o);
+    sayac[durum]++; kutu.classList.add(durum);
+    kutu.querySelector('.d').textContent = ETIKET[durum];
+    const cv = document.createElement('canvas'); kutu.append(cv); ciz(cv, x, tampon.sampleRate);
+    const ol = document.createElement('div'); ol.className = 'olcum';
+    ol.textContent = `${o.sure_sn} sn · son oranı ${o.son_orani} · seviye ${o.seviye_db} dBFS · tepe ${o.tepe_db} dBFS · en uzun iç sessizlik ${o.en_uzun_ic_sessizlik_sn} sn`;
+    kutu.append(ol);
+    if (sorunlar.length || bilgi.length) {
+      const u = document.createElement('ul'); u.className = 's';
+      sorunlar.forEach(s => { const l = document.createElement('li'); l.textContent = s; u.append(l); });
+      bilgi.forEach(s => { const l = document.createElement('li'); l.className = 'bilgi'; l.textContent = 'Bilgi: ' + s; u.append(l); });
+      kutu.append(u);
+    }
+    const a = document.createElement('audio'); a.controls = true; a.src = URL.createObjectURL(dosya); kutu.append(a);
+  } catch (e) {
+    sayac.sorunlu++; kutu.classList.add('sorunlu'); kutu.querySelector('.d').textContent = 'Okunamadı';
+    const u = document.createElement('div'); u.className = 'olcum'; u.textContent = 'Bu dosya tarayıcıda çözülemedi.'; kutu.append(u);
+  }
+  ozetle();
+}
+async function hepsi(liste) { for (const f of liste) await isle(f); }
+const b = $('birak');
+b.onclick = () => $('sec').click();
+b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('sec').click(); } };
+$('sec').onchange = e => hepsi([...e.target.files]);
+['dragenter', 'dragover'].forEach(t => b.addEventListener(t, e => { e.preventDefault(); b.classList.add('ustunde'); }));
+['dragleave', 'drop'].forEach(t => b.addEventListener(t, e => { e.preventDefault(); b.classList.remove('ustunde'); }));
+b.addEventListener('drop', e => hepsi([...e.dataTransfer.files].filter(f => f.type.startsWith('audio') || /\.(wav|mp3|ogg|oga|opus|m4a|aac|flac|webm)$/i.test(f.name))));
+}
+</script>
+</body>
+</html>
